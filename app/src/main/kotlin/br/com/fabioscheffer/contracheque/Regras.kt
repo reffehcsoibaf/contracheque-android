@@ -14,19 +14,25 @@ import kotlin.math.min
 data class Faixa(
     val tipo: String, val vigenciaInicio: String, val ordem: Int,
     val valorDe: Double, val valorAte: Double?, val aliquota: Double, val parcelaDeduzir: Double,
+    val id: String = "", val fonte: String? = null,
 )
 
-data class Parametro(val chave: String, val vigenciaInicio: String, val valor: Double)
+data class Parametro(
+    val chave: String, val vigenciaInicio: String, val valor: Double,
+    val id: String = "", val descricao: String? = null, val tipoValor: String = "percentual",
+)
 
 data class Rubrica(
     val codigo: String, val descricao: String, val tipo: String, val categoria: String? = null,
     val recorrente: Boolean = false, val unidadeCalculo: String? = null,
+    val id: String = "", val regraCalculo: String? = null, val ativo: Boolean = true, val origem: String = "manual",
 )
 
 /** Um lançamento do mês; [valor] é o valor_calculado do servidor (nulo = ainda sem valor). */
 data class LancamentoMes(
     val rubricaCodigo: String?, val valor: Double?, val quantidade: Double? = null,
     val dataEvento: String? = null,
+    val id: String = "", val descricao: String = "", val observacoes: String? = null,
 )
 
 data class Progressivo(val valor: Double, val faixaOrdem: Int?, val aliquota: Double?)

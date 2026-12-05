@@ -17,17 +17,25 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 
@@ -41,24 +49,42 @@ fun TemaApp(conteudo: @Composable () -> Unit) {
     }
 }
 
-/** Tudo o que a tela pode pedir ao app. */
+/** O que a tela pede ao app: o modelo (todas as gravações) e o que só a atividade sabe fazer. */
 class Acoes(
+    val modelo: AppViewModel,
     val entrar: () -> Unit,
-    val atualizar: () -> Unit,
-    val sair: () -> Unit,
-    val abrirMes: (String) -> Unit,
-    val voltar: () -> Unit,
+    /** Abre o seletor de arquivos para escolher o PDF do mês dado. */
+    val escolherPdf: (String) -> Unit,
 )
 
 @Composable
 fun Tela(estado: Estado, versao: String, acoes: Acoes) {
-    when {
-        estado.etapa == Etapa.ENTRADA -> TelaEntrada(estado, acoes.entrar)
-        estado.mesAberto != null -> {
-            BackHandler { acoes.voltar() }
-            TelaMes(estado, estado.mesAberto, acoes)
-        }
-        else -> TelaMeses(estado, versao, acoes)
+    if (estado.etapa == Etapa.ENTRADA) {
+        TelaEntrada(estado, acoes.entrar)
+        return
+    }
+    BackHandler(enabled = estado.pilha.isNotEmpty()) { acoes.modelo.voltar() }
+    val m = acoes.modelo
+    when (val d = estado.destino) {
+        null -> TelaMeses(estado, versao, acoes)
+        is Destino.Mes -> TelaMes(estado, d.mes, acoes)
+        is Destino.Lancamento -> FormLancamento(estado, d, m)
+        Destino.Configuracoes -> TelaConfiguracoes(estado, m)
+        is Destino.Secao -> TelaSecao(estado, d.secao, m)
+        Destino.FormSalario -> FormSalario(estado, m)
+        Destino.FormEvento -> FormEvento(estado, m)
+        Destino.FormParametro -> FormParametro(estado, m)
+        is Destino.FormRubrica -> FormRubrica(estado, d.id, m)
+        is Destino.FormCategoria -> FormCategoria(estado, d.chave, m)
+        is Destino.FormFaixa -> FormFaixa(estado, d.id, m)
+        Destino.FormBuscaTabela -> FormBuscaTabela(estado, m)
+        Destino.FormBuscaMinimo -> FormBuscaMinimo(estado, m)
+        Destino.ConfirmarBusca -> TelaConfirmarBusca(estado, m)
+        Destino.Revisao -> TelaRevisao(estado, m)
+        is Destino.FormItemRevisao -> FormItemRevisao(estado, d.indice, m)
+        Destino.Exportar -> TelaExportar(estado, m)
+        Destino.Guia -> TelaGuia(estado, m)
+        Destino.Atualizacao -> TelaAtualizacao(estado, versao, m)
     }
 }
 
@@ -79,6 +105,8 @@ private fun TelaEntrada(estado: Estado, aoEntrar: () -> Unit) {
 @Composable
 private fun TelaMeses(estado: Estado, versao: String, acoes: Acoes) {
     val meses = estado.dados.meses
+    val m = acoes.modelo
+    var mesNovo by rememberSaveable { mutableStateOf("") }
     LazyColumn(
         modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),
         contentPadding = PaddingValues(16.dp),
@@ -86,7 +114,38 @@ private fun TelaMeses(estado: Estado, versao: String, acoes: Acoes) {
     ) {
         item { Titulo("Contracheque", grande = true) }
         item { Aviso(estado.aviso) }
-        item { Botao("Atualizar", acoes.atualizar, habilitado = !estado.ocupado) }
+        if (estado.pendentes > 0) {
+            item {
+                Text(
+                    "Alterações esperando para serem enviadas: ${estado.pendentes}. " +
+                        "Elas seguem sozinhas quando houver internet.",
+                )
+            }
+        }
+        item { Botao(if (estado.pendentes > 0) "Enviar agora e atualizar" else "Atualizar", m::carregar, habilitado = !estado.ocupado) }
+        item { Botao("Configurações", { m.ir(Destino.Configuracoes) }) }
+        item { BotaoSecundario("Guia de uso", { m.ir(Destino.Guia) }) }
+        item {
+            BotaoSecundario(
+                if (estado.atualizacao != null) "Atualizar o app: há versão nova ${estado.atualizacao.versao}" else "Atualizar o app",
+                { m.ir(Destino.Atualizacao) },
+            )
+        }
+        item { Titulo("Abrir um mês") }
+        item {
+            OutlinedTextField(
+                value = mesNovo, onValueChange = { mesNovo = it },
+                label = { Text("Mês (mm/aaaa), por exemplo " + Formatos.textoMes(LocalDate.now().toString())) },
+                singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+            )
+        }
+        item {
+            BotaoSecundario("Abrir este mês", {
+                val iso = Formatos.lerMes(mesNovo)
+                if (iso == null) m.avisarUso("Informe o mês como mm/aaaa.") else m.abrirMes(iso)
+            })
+        }
         item { Titulo("Meses") }
         if (meses.isEmpty()) item { Text("Nenhum mês ainda.") }
         items(meses, key = { it }) { mes ->
@@ -98,30 +157,13 @@ private fun TelaMeses(estado: Estado, versao: String, acoes: Acoes) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
-                    .clickable(onClickLabel = "Abrir o mês", role = Role.Button) { acoes.abrirMes(mes) }
+                    .clickable(onClickLabel = "Abrir o mês", role = Role.Button) { m.abrirMes(mes) }
                     .padding(vertical = 12.dp),
             )
         }
         item { Titulo("Conta") }
         item { Text("Conectado como ${estado.email}. Versão $versao.") }
-        item { BotaoSecundario("Sair da conta", acoes.sair) }
-    }
-}
-
-@Composable
-private fun TelaMes(estado: Estado, mes: String, acoes: Acoes) {
-    val hoje = LocalDate.now().toString()
-    LazyColumn(
-        modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        item { Titulo(Formatos.mesPorExtenso(mes), grande = true) }
-        item { BotaoSecundario("Voltar para os meses", acoes.voltar) }
-        item { Titulo("Resumo e conferência") }
-        items(ResumoDoMes.texto(mes, estado.dados, hoje)) { Text(it) }
-        item { Titulo("Contracheque oficial") }
-        items(ResumoDoMes.oficial(mes, estado.dados)) { Text(it) }
+        item { BotaoSecundario("Sair da conta", m::sair) }
     }
 }
 
@@ -141,15 +183,47 @@ internal fun Aviso(texto: String) {
 }
 
 @Composable
-internal fun Botao(texto: String, aoClicar: () -> Unit, habilitado: Boolean = true) {
-    Button(onClick = aoClicar, enabled = habilitado, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+internal fun Botao(texto: String, aoClicar: () -> Unit, habilitado: Boolean = true, descricao: String? = null) {
+    Button(
+        onClick = aoClicar, enabled = habilitado,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics { if (descricao != null) contentDescription = descricao },
+    ) {
         Text(texto)
     }
 }
 
 @Composable
-internal fun BotaoSecundario(texto: String, aoClicar: () -> Unit, habilitado: Boolean = true) {
-    OutlinedButton(onClick = aoClicar, enabled = habilitado, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+internal fun BotaoSecundario(texto: String, aoClicar: () -> Unit, habilitado: Boolean = true, descricao: String? = null) {
+    OutlinedButton(
+        onClick = aoClicar, enabled = habilitado,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics { if (descricao != null) contentDescription = descricao },
+    ) {
         Text(texto)
+    }
+}
+
+/**
+ * Uma linha de texto seguida dos botões da própria linha. Excluir pede confirmação no próprio lugar,
+ * sem janela por cima: o botão vira "Confirmar exclusão" e aparece "Manter".
+ */
+@Composable
+internal fun LinhaComAcoes(
+    texto: String, acoes: List<Pair<String, () -> Unit>>, aoExcluir: (() -> Unit)? = null,
+    habilitado: Boolean = true,
+) {
+    var confirmando by rememberSaveable(texto) { mutableStateOf(false) }
+    androidx.compose.foundation.layout.Column(
+        verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(vertical = 4.dp),
+    ) {
+        Text(texto, style = MaterialTheme.typography.bodyLarge)
+        for ((rotulo, acao) in acoes) BotaoSecundario(rotulo, acao, habilitado, "$rotulo: $texto")
+        if (aoExcluir != null) {
+            if (confirmando) {
+                Botao("Confirmar exclusão", { confirmando = false; aoExcluir() }, habilitado, "Confirmar exclusão de: $texto")
+                BotaoSecundario("Manter", { confirmando = false }, true, "Manter: $texto")
+            } else {
+                BotaoSecundario("Excluir", { confirmando = true }, habilitado, "Excluir: $texto")
+            }
+        }
     }
 }

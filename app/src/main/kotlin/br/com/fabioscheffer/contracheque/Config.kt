@@ -10,10 +10,13 @@ object Config {
     const val ESQUEMA = "br.com.fabioscheffer.contracheque"
     const val URL_RETORNO = "$ESQUEMA://login"
 
-    /** O site que lê contracheques com IA (o mesmo do programa Windows). */
-    const val URL_LEITURA_IA = "https://contracheque.fabioscheffer.workers.dev/api/ler-contracheque"
+    /** O Worker do site, que lê contracheques com IA (o mesmo do programa Windows). */
+    const val URL_WORKER = "https://contracheque.fabioscheffer.workers.dev"
+    const val URL_LEITURA_IA = "$URL_WORKER/api/ler-contracheque"
     const val BUCKET_DOCUMENTOS = "contracheque-documentos"
-    const val REPOSITORIO_GITHUB = "reffehcsoibaf/contracheque"
+    const val REPOSITORIO_GITHUB = "reffehcsoibaf/contracheque-android"
+
+    const val IDENTIFICACAO = "ContrachequeAndroid"
 
     /** O servidor limita cada resposta; lemos de 1000 em 1000. */
     const val TAMANHO_PAGINA = 1000
