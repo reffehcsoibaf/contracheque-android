@@ -269,12 +269,39 @@ class AppViewModel(aplicacao: Application) : AndroidViewModel(aplicacao) {
             .put("observacoes", nulo(v["observacoes"].orEmpty().trim().ifBlank { null }))
             .put("data_evento", nulo(dataOpcional(v["data"], "A data do evento")))
             .put("updated_at", Instant.now().toString())
-        armazem.salvar(Tab.LANCAMENTOS.nome, id, campos)
+        val gravado = armazem.salvar(Tab.LANCAMENTOS.nome, id, campos)
+        val novo = LancamentoMes(codigo, valor, quantidade, id = gravado, descricao = descricao)
+        val depois = dados.lancamentos[mes].orEmpty().filter { it.id != gravado } + novo
+        // Atestado ou férias mudam os dias trabalhados do mês
+        if (mexeEmDias(codigo) || mexeEmDias(dados.lancamentos[mes].orEmpty().firstOrNull { it.id == id }?.rubricaCodigo)) {
+            sincronizarDiasTrabalhados(mes, depois)
+        }
     }
 
     fun excluirLancamento(mes: String, id: String) = salvarLocal("Lançamento excluído.", sair = false) {
         if (mes in dados.confirmados) throw MesConfirmado(mes)
+        val antigo = dados.lancamentos[mes].orEmpty().firstOrNull { it.id == id }
         armazem.excluir(Tab.LANCAMENTOS.nome, id)
+        if (mexeEmDias(antigo?.rubricaCodigo)) {
+            sincronizarDiasTrabalhados(mes, dados.lancamentos[mes].orEmpty().filter { it.id != id })
+        }
+    }
+
+    private fun mexeEmDias(codigo: String?): Boolean {
+        val r = dados.rubrica(codigo) ?: return false
+        return r.recorrente && r.categoria in Regras.CATEGORIAS_AUSENCIA
+    }
+
+    /** Recalcula o lançamento de dias trabalhados (30 − atestados − férias) a partir da lista [depois] do mês. */
+    private fun sincronizarDiasTrabalhados(mes: String, depois: List<LancamentoMes>) {
+        val a = Regras.ajusteDiasTrabalhados(
+            depois, dados.rubricas, dados.parametros, dados.salarioAtual?.valor, mes,
+        ) ?: return
+        val campos = JSONObject()
+            .put("mes_referencia", mes).put("rubrica_codigo", a.rubrica).put("descricao", a.descricao)
+            .put("quantidade", a.quantidade).put("valor_calculado", nulo(a.valor))
+            .put("updated_at", Instant.now().toString())
+        armazem.salvar(Tab.LANCAMENTOS.nome, a.id, campos)
     }
 
     fun alternarConfirmacao(mes: String) {

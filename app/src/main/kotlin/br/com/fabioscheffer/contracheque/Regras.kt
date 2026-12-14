@@ -104,6 +104,42 @@ object Regras {
         }
     }
 
+    /** Categorias cujos dias saem dos dias trabalhados: atestado e férias lançados com quantidade. */
+    val CATEGORIAS_AUSENCIA = listOf("atestado_afastamento", "ferias")
+
+    /** Soma dos dias de atestado e de férias do mês: lançamentos de rubricas recorrentes dessas categorias. */
+    fun diasAusentes(lancamentos: List<LancamentoMes>, rubricas: List<Rubrica>): Double =
+        lancamentos.sumOf { l ->
+            val r = rubricas.firstOrNull { it.codigo == l.rubricaCodigo }
+            if (r != null && r.recorrente && r.categoria in CATEGORIAS_AUSENCIA) l.quantidade ?: 0.0 else 0.0
+        }
+
+    /** A rubrica de salário que calcula por dia (10Z3), ou null se ainda não está configurada assim. */
+    fun rubricaDiasTrabalhados(rubricas: List<Rubrica>): Rubrica? =
+        rubricas.firstOrNull { it.categoria == "salario_base" && it.recorrente && it.unidadeCalculo == "salario_por_dia" }
+
+    /** Dias do mês de referência menos atestados e férias (nunca negativo). */
+    fun diasTrabalhados(
+        lancamentos: List<LancamentoMes>, rubricas: List<Rubrica>, parametros: List<Parametro>, dataRef: String,
+    ): Double = max(0.0, parametro(parametros, "dias_mes_referencia", 30.0, dataRef) - diasAusentes(lancamentos, rubricas))
+
+    /** Lançamento de dias trabalhados recalculado, pronto para gravar (id vazio = novo). */
+    data class AjusteDias(val id: String?, val rubrica: String, val descricao: String, val quantidade: Double, val valor: Double?)
+
+    /** Recalcula os dias trabalhados do mês; null se não se aplica (rubrica ou salário não configurados) ou nada mudou. */
+    fun ajusteDiasTrabalhados(
+        lancamentos: List<LancamentoMes>, rubricas: List<Rubrica>, parametros: List<Parametro>,
+        salario: Double?, dataRef: String,
+    ): AjusteDias? {
+        val rub = rubricaDiasTrabalhados(rubricas)
+        if (rub == null || salario == null) return null
+        val dias = diasTrabalhados(lancamentos, rubricas, parametros, dataRef)
+        val valor = valorEventoRecorrente(rub, dias, salario, parametros, dataRef)?.let { arredondar(it) }
+        val atual = lancamentos.firstOrNull { it.rubricaCodigo == rub.codigo }
+        if (atual != null && (atual.quantidade ?: 0.0) == dias && atual.valor == valor) return null
+        return AjusteDias(atual?.id, rub.codigo, atual?.descricao?.ifBlank { null } ?: "Dias trabalhados", dias, valor)
+    }
+
     /**
      * INSS, IRRF e insalubridade do mês. [salario] é o salário-base atual (null se não cadastrado).
      * Proventos entram na base; lançamento de rubrica de desconto não, nem o saldo devedor.

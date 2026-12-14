@@ -1,5 +1,9 @@
 ﻿# Mudanças
 
+## 0.3.0 (14/12/2026)
+- Dias trabalhados automáticos: ao lançar ou excluir atestado ou férias, o lançamento de Salário do mês é recalculado sozinho (30 dias menos atestados e férias; valor = salário ÷ 30 × dias).
+- Meses confirmados continuam somente leitura, sem recálculo.
+
 ## 0.2.0 (05/12/2026)
 - Lançamentos do mês: criar, editar e excluir, com o cálculo automático do valor das rubricas recorrentes.
 - Confirmar e reabrir o mês (mês confirmado protege os lançamentos).

@@ -112,4 +112,38 @@ class RegrasTest {
         assertEquals("R$ 1.234,50", Regras.formatarMoeda(1234.5))
         assertEquals("-R$ 5,00", Regras.formatarMoeda(-5.0))
     }
+
+    private val rubDias = listOf(
+        Rubrica("10Z3", "Salário", "provento", "salario_base", true, "salario_por_dia"),
+        Rubrica("2B05", "Atestado", "provento", "atestado_afastamento", true, "salario_por_dia"),
+        Rubrica("MC03", "Férias no mês", "provento", "ferias", true, "sem_calculo"),
+        Rubrica("MZ00", "Férias", "provento", "ferias", false, null),
+    )
+
+    @Test
+    fun diasTrabalhadosDescontamAtestadoEFerias() {
+        val l = listOf(
+            LancamentoMes("2B05", null, 1.0), LancamentoMes("MC03", null, 10.0), LancamentoMes("MZ00", 500.0, 10.0),
+        )
+        assertEquals(11.0, Regras.diasAusentes(l, rubDias), 1e-9)
+        assertEquals(19.0, Regras.diasTrabalhados(l, rubDias, emptyList(), "2026-12-01"), 1e-9)
+        assertEquals(0.0, Regras.diasTrabalhados(listOf(LancamentoMes("MC03", null, 40.0)), rubDias, emptyList(), "2026-12-01"), 1e-9)
+    }
+
+    @Test
+    fun ajusteCriaEAtualizaDiasTrabalhados() {
+        val mes = "2026-12-01"
+        val l = mutableListOf(LancamentoMes("2B05", null, 2.0, id = "a"), LancamentoMes("MC03", null, 15.0, id = "m"))
+        val novo = Regras.ajusteDiasTrabalhados(l, rubDias, emptyList(), 3643.20, mes)!!
+        assertEquals(13.0, novo.quantidade, 1e-9)
+        assertEquals(1578.72, novo.valor!!, 1e-9)
+        assertNull(novo.id)
+        l.add(LancamentoMes("10Z3", 1578.72, 13.0, id = "b", descricao = "dias trabalhados"))
+        assertNull(Regras.ajusteDiasTrabalhados(l, rubDias, emptyList(), 3643.20, mes))
+        l[0] = LancamentoMes("2B05", null, 3.0, id = "a")
+        val atual = Regras.ajusteDiasTrabalhados(l, rubDias, emptyList(), 3643.20, mes)!!
+        assertEquals("b", atual.id)
+        assertEquals("dias trabalhados", atual.descricao)
+        assertNull(Regras.ajusteDiasTrabalhados(l, rubDias, emptyList(), null, mes))
+    }
 }
